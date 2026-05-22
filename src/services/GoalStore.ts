@@ -15,7 +15,7 @@ import {
   decodeMilestonesFile,
   decodeTasksFile,
 } from "../domain/schemas.js";
-import { StoreError } from "../errors.js";
+import { GoalNotFoundError, StoreError } from "../errors.js";
 import { OpenGoalConfig } from "../config/OpenGoalConfig.js";
 
 export class GoalPaths extends Context.Tag("@opengoal/GoalPaths")<
@@ -77,6 +77,8 @@ const writeJsonAtomic = (fs: FileSystem.FileSystem, path: string, value: unknown
     yield* fs.rename(tmp, path).pipe(Effect.mapError((e) => new StoreError({ path, cause: String(e) })));
   });
 
+const emptyRegistry = (): GoalsRegistry => ({ version: 1, goals: [] });
+
 export class GoalStore extends Context.Tag("@opengoal/GoalStore")<
   GoalStore,
   {
@@ -107,6 +109,7 @@ export class GoalStore extends Context.Tag("@opengoal/GoalStore")<
     readonly clearPauseRequest: (goalId: string) => Effect.Effect<void, StoreError>;
     readonly initGoalLayout: (goalId: string) => Effect.Effect<void, StoreError>;
     readonly syncRegistryEntry: (goalId: string, entry: RegistryEntry) => Effect.Effect<void, StoreError>;
+    readonly deleteGoal: (goalId: string) => Effect.Effect<void, StoreError | GoalNotFoundError>;
   }
 >() {}
 
@@ -172,7 +175,7 @@ export const GoalStoreLive = Layer.effect(
       writeCheckpoint: (goalId, checkpoint) => writeJsonAtomic(fs, paths.paths(goalId).checkpoint, checkpoint),
       readRegistry: () =>
         readJson(fs, paths.registryPath, decodeGoalsRegistry).pipe(
-          Effect.map((o) => Option.getOrElse(o, () => ({ version: 1 as const, goals: [] }))),
+          Effect.map((o) => Option.getOrElse(o, emptyRegistry)),
         ),
       writeRegistry: (registry) => writeJsonAtomic(fs, paths.registryPath, registry),
       readGlobalPlan: (goalId) => readText(paths.paths(goalId).globalPlan),
@@ -234,7 +237,7 @@ export const GoalStoreLive = Layer.effect(
       syncRegistryEntry: (goalId, entry) =>
         Effect.gen(function* () {
           const registry = yield* readJson(fs, paths.registryPath, decodeGoalsRegistry).pipe(
-            Effect.map((o) => Option.getOrElse(o, () => ({ version: 1 as const, goals: [] as RegistryEntry[] }))),
+            Effect.map((o) => Option.getOrElse(o, emptyRegistry)),
           );
           let goals = [...registry.goals];
           const idx = goals.findIndex((g) => g.id === goalId);
@@ -242,6 +245,29 @@ export const GoalStoreLive = Layer.effect(
           else goals = [entry, ...goals];
           goals.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
           yield* writeJsonAtomic(fs, paths.registryPath, { ...registry, goals });
+        }),
+      deleteGoal: (goalId) =>
+        Effect.gen(function* () {
+          const dir = paths.paths(goalId).dir;
+          const exists = yield* fs.exists(dir).pipe(
+            Effect.mapError((e) => new StoreError({ path: dir, cause: String(e) })),
+          );
+          if (!exists) {
+            return yield* Effect.fail(new GoalNotFoundError({ goalId }));
+          }
+          yield* fs.remove(dir, { recursive: true }).pipe(
+            Effect.mapError((e) => new StoreError({ path: dir, cause: String(e) })),
+          );
+          const registry = yield* readJson(fs, paths.registryPath, decodeGoalsRegistry).pipe(
+            Effect.map((o) => Option.getOrElse(o, emptyRegistry)),
+          );
+          const goals = registry.goals.filter((g) => g.id !== goalId);
+          const activeGoalId =
+            registry.activeGoalId === goalId ? goals[0]?.id : registry.activeGoalId;
+          const next: GoalsRegistry = activeGoalId
+            ? { version: 1, goals, activeGoalId }
+            : { version: 1, goals };
+          yield* writeJsonAtomic(fs, paths.registryPath, next);
         }),
     };
   }),

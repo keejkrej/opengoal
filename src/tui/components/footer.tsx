@@ -3,8 +3,17 @@ import { theme } from "../theme.js";
 import type { FocusedPane } from "../layout.js";
 import type { SidebarField } from "./goal-sidebar.js";
 
-export function Footer(props: { pane: FocusedPane; sidebarField: SidebarField; running: boolean; hasSelection: boolean }) {
+export function Footer(props: {
+  pane: FocusedPane;
+  sidebarField: SidebarField;
+  running: boolean;
+  hasSelection: boolean;
+  pendingDelete: boolean;
+}) {
   const hints = () => {
+    if (props.pendingDelete) {
+      return "d confirm delete · esc cancel";
+    }
     if (props.pane === "sidebar") {
       switch (props.sidebarField) {
         case "filter":
@@ -12,7 +21,7 @@ export function Footer(props: { pane: FocusedPane; sidebarField: SidebarField; r
         case "new":
           return "sidebar · enter create · tab → session · esc → list";
         default:
-          return "sidebar · ↑↓ select · enter open · / search · n new · tab → session";
+          return "sidebar · ↑↓ select · d delete · / search · n new · tab → session";
       }
     }
     if (!props.hasSelection) {
@@ -20,12 +29,12 @@ export function Footer(props: { pane: FocusedPane; sidebarField: SidebarField; r
     }
     return props.running
       ? "session · r running · p pause · tab → sidebar · q quit"
-      : "session · r run · p pause · tab → sidebar · q quit";
+      : "session · r run · p pause · d delete · tab → sidebar · q quit";
   };
 
   return (
     <box flexDirection="row" flexShrink={0} marginTop={1}>
-      <text fg={theme.muted}>{hints()}</text>
+      <text fg={props.pendingDelete ? theme.error : theme.muted}>{hints()}</text>
     </box>
   );
 }

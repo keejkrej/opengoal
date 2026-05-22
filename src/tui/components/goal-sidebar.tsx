@@ -9,6 +9,7 @@ export function GoalSidebar(props: {
   goals: ReadonlyArray<RegistryEntry>;
   selectedId?: string;
   activeId?: string;
+  deletePendingId?: string;
   paneFocused: boolean;
   field: SidebarField;
   busy: boolean;
@@ -45,8 +46,9 @@ export function GoalSidebar(props: {
     filtered().map((g) => {
       const selected = g.id === props.selectedId ? "▸" : " ";
       const active = g.id === props.activeId ? "●" : " ";
+      const pending = g.id === props.deletePendingId ? "!" : " ";
       return {
-        name: `${selected}${active} ${g.id}`,
+        name: `${selected}${active}${pending} ${g.id}`,
         description: `${g.status} · c${g.cycle} · ${g.milestonesDone}/${g.milestonesTotal}`,
         value: g.id,
       };

@@ -1,5 +1,5 @@
 import { Context, Effect, Layer, Option } from "effect";
-import { CommandExecutor } from "@effect/platform";
+import { CommandExecutor, FileSystem } from "@effect/platform";
 import {
   Checkpoint,
   GoalConfig,
@@ -10,7 +10,7 @@ import {
   decodeMilestonesFile,
   decodeTasksFile,
 } from "../domain/schemas.js";
-import { ConfigError, GoalNotFoundError, LockError, StoreError, AgentServiceError } from "../errors.js";
+import { ConfigError, GoalNotFoundError, LockError, OpenGoalError, StoreError, AgentServiceError } from "../errors.js";
 import { OpenGoalConfig } from "../config/OpenGoalConfig.js";
 import { CriteriaService } from "./CriteriaService.js";
 import { CursorAgentService } from "./CursorAgentService.js";
@@ -36,6 +36,7 @@ export class Orchestrator extends Context.Tag("@opengoal/Orchestrator")<
     >;
     readonly pause: (goalId: string) => Effect.Effect<void, GoalNotFoundError | StoreError>;
     readonly setActive: (goalId: string) => Effect.Effect<void, GoalNotFoundError | StoreError>;
+    readonly deleteSession: (goalId: string) => Effect.Effect<void, GoalNotFoundError | StoreError | LockError | OpenGoalError>;
   }
 >() {}
 
@@ -77,6 +78,7 @@ export const OrchestratorLive = Layer.effect(
   Effect.gen(function* () {
     const store = yield* GoalStore;
     const paths = yield* GoalPaths;
+    const fs = yield* FileSystem.FileSystem;
     const lock = yield* GoalLock;
     const agentSvc = yield* CursorAgentService;
     const criteriaSvc = yield* CriteriaService;
@@ -147,6 +149,27 @@ export const OrchestratorLive = Layer.effect(
             return yield* Effect.fail(new GoalNotFoundError({ goalId }));
           }
           yield* store.requestPause(goalId);
+        }),
+
+      deleteSession: (goalId) =>
+        Effect.gen(function* () {
+          const configOpt = yield* store.readConfig(goalId);
+          if (Option.isNone(configOpt)) {
+            return yield* Effect.fail(new GoalNotFoundError({ goalId }));
+          }
+          const checkpointOpt = yield* store.readCheckpoint(goalId);
+          const checkpoint = Option.getOrUndefined(checkpointOpt);
+          if (checkpoint?.status === "active" && checkpoint.inFlight) {
+            return yield* Effect.fail(
+              new OpenGoalError({ message: `Goal ${goalId} is running — pause it before deleting` }),
+            );
+          }
+          const lockPath = paths.paths(goalId).lock;
+          const locked = yield* fs.exists(lockPath).pipe(Effect.catchAll(() => Effect.succeed(false)));
+          if (locked) {
+            return yield* Effect.fail(new LockError({ path: lockPath, reason: "goal is locked" }));
+          }
+          yield* store.deleteGoal(goalId);
         }),
 
       run: (goalId, opts) =>

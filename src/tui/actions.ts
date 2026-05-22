@@ -39,3 +39,11 @@ export const pauseGoal = (goalId: string) =>
       yield* orch.pause(goalId);
     }),
   );
+
+export const deleteGoal = (goalId: string) =>
+  run(
+    Effect.gen(function* () {
+      const orch = yield* Orchestrator;
+      yield* orch.deleteSession(goalId);
+    }),
+  );

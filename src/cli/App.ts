@@ -130,10 +130,18 @@ const pause = Command.make("pause", { goalId: goalIdOpt }, ({ goalId }) =>
   }),
 );
 
+const deleteCmd = Command.make("delete", { goalId: Args.text({ name: "goalId" }) }, ({ goalId }) =>
+  Effect.gen(function* () {
+    const orch = yield* Orchestrator;
+    yield* orch.deleteSession(goalId);
+    yield* Console.log(`Deleted goal: ${goalId}`);
+  }),
+);
+
 const tui = Command.make("tui", {}, () => launchTui);
 
 export const openGoalCommand = root.pipe(
-  Command.withSubcommands([list, newCmd, switchCmd, status, run, resume, pause, tui]),
+  Command.withSubcommands([list, newCmd, switchCmd, status, run, resume, pause, deleteCmd, tui]),
 );
 
 export const openGoalCli = Command.run(openGoalCommand, {
