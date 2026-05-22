@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Option } from "effect";
+import { Context, Effect, Either, Layer, Option } from "effect";
 import { CommandExecutor, FileSystem } from "@effect/platform";
 import {
   Checkpoint,
@@ -7,6 +7,7 @@ import {
   MilestonesFile,
   Phase,
   RegistryEntry,
+  TasksFile,
   decodeMilestonesFile,
   decodeTasksFile,
 } from "../domain/schemas.js";
@@ -233,29 +234,63 @@ export const OrchestratorLive = Layer.effect(
                       }
                       phase = "cyclePlanning";
                     } else if (phase === "cyclePlanning") {
+                      const milestonesForPlan = Option.getOrElse(yield* store.readMilestones(goalId), () => ({
+                        milestones: [],
+                      }));
+                      const activeMilestone = milestonesForPlan.milestones.find((m) => m.status === "in_progress");
+                      if (activeMilestone && activeMilestone.id !== checkpoint.targetMilestone) {
+                        checkpoint = { ...checkpoint, targetMilestone: activeMilestone.id };
+                      }
+
                       const prompt = cyclePlanPrompt({
                         config,
                         goalDir,
                         globalPlan: yield* store.readGlobalPlan(goalId),
-                        milestonesJson: JSON.stringify(
-                          Option.getOrElse(yield* store.readMilestones(goalId), () => ({ milestones: [] })),
-                          null,
-                          2,
-                        ),
+                        milestonesJson: JSON.stringify(milestonesForPlan, null, 2),
                         progress: yield* store.readProgress(goalId),
                         stateBlock: yield* store.readStateBlock(goalId),
                         cycle: checkpoint.cycle,
                       });
                       const run = yield* agentSvc.send(agent, prompt, "plan");
-                      const { text } = yield* agentSvc.drainRun(run, "cyclePlanning", opts);
-                      const parsed = extractJsonBlock(text);
-                      if (parsed) {
-                        const decoded = yield* decodeTasksFile(parsed).pipe(Effect.option);
-                        if (Option.isSome(decoded)) {
-                          yield* store.writeTasks(goalId, decoded.value);
-                          checkpoint = { ...checkpoint, targetMilestone: decoded.value.targetMilestone };
+                      const drained = yield* agentSvc.drainRun(run, "cyclePlanning", opts).pipe(Effect.either);
+                      let tasksOpt = Option.none<TasksFile>();
+
+                      if (Either.isRight(drained)) {
+                        const parsed = extractJsonBlock(drained.right.text);
+                        if (parsed) {
+                          tasksOpt = yield* decodeTasksFile(parsed).pipe(Effect.option);
                         }
                       }
+
+                      if (Option.isNone(tasksOpt)) {
+                        const onDisk = yield* store.readTasks(goalId);
+                        const expectedTarget = activeMilestone?.id ?? checkpoint.targetMilestone;
+                        if (
+                          Option.isSome(onDisk) &&
+                          expectedTarget &&
+                          onDisk.value.targetMilestone === expectedTarget
+                        ) {
+                          tasksOpt = onDisk;
+                        }
+                      }
+
+                      if (Either.isLeft(drained) && Option.isNone(tasksOpt)) {
+                        return yield* Effect.fail(drained.left);
+                      }
+
+                      if (Option.isSome(tasksOpt)) {
+                        yield* store.writeTasks(goalId, tasksOpt.value);
+                        checkpoint = { ...checkpoint, targetMilestone: tasksOpt.value.targetMilestone };
+                      }
+
+                      if (Either.isLeft(drained)) {
+                        yield* store.appendEvent(goalId, {
+                          type: "planWarning",
+                          phase: "cyclePlanning",
+                          message: drained.left.message,
+                        });
+                      }
+
                       phase = opts?.interactive ? "planReview" : "executing";
                     } else if (phase === "planReview") {
                       phase = "executing";
@@ -287,6 +322,7 @@ export const OrchestratorLive = Layer.effect(
 
                       let milestones = Option.getOrElse(yield* store.readMilestones(goalId), () => ({ milestones: [] }));
                       const target = checkpoint.targetMilestone;
+                      let nextTarget = checkpoint.targetMilestone;
                       if (target && criteria.passed) {
                         milestones = {
                           milestones: milestones.milestones.map((m) => {
@@ -305,6 +341,19 @@ export const OrchestratorLive = Layer.effect(
                               m.id === next.id ? { ...m, status: "in_progress" as const } : m,
                             ),
                           };
+                          nextTarget = next.id;
+                        } else if (
+                          milestones.milestones.length > 0 &&
+                          milestones.milestones.every((m) => m.status === "done")
+                        ) {
+                          checkpoint = {
+                            ...checkpoint,
+                            status: "complete",
+                            inFlight: null,
+                            updatedAt: nowIso(),
+                          };
+                          yield* persist(goalId, config, checkpoint);
+                          return { status: "complete" as const, goalId, cycle: checkpoint.cycle };
                         }
                         yield* store.writeMilestones(goalId, milestones);
                       }
@@ -327,7 +376,12 @@ export const OrchestratorLive = Layer.effect(
                         }
                         phase = "cyclePlanning";
                       } else {
-                        checkpoint = { ...checkpoint, blockedStreak: 0, cycle: checkpoint.cycle + 1 };
+                        checkpoint = {
+                          ...checkpoint,
+                          blockedStreak: 0,
+                          cycle: checkpoint.cycle + 1,
+                          targetMilestone: nextTarget,
+                        };
                         phase = "cyclePlanning";
                       }
                     } else {

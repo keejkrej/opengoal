@@ -1,4 +1,4 @@
-import { Agent, CursorAgentError, type Run, type SDKAgent } from "@cursor/sdk";
+import { Agent, CursorAgentError, type Run, type RunResult, type SDKAgent, type SDKMessage } from "@cursor/sdk";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Context, Effect, Layer, Option, Redacted, Scope } from "effect";
@@ -39,6 +39,25 @@ const goalMcpConfig = (goalDir: string) => {
     args: useTsx ? ["tsx", tsScript, goalDir] : [jsScript, goalDir],
     cwd: process.cwd(),
   };
+};
+
+const collectStreamHint = (event: SDKMessage, hints: string[]) => {
+  if (event.type === "status" && (event.status === "ERROR" || event.status === "EXPIRED" || event.status === "CANCELLED")) {
+    if (event.message) hints.push(event.message);
+    return;
+  }
+  if (event.type === "tool_call" && event.status === "error") {
+    const detail = typeof event.result === "string" ? event.result : JSON.stringify(event.result ?? "tool failed");
+    hints.push(`${event.name}: ${detail}`);
+  }
+};
+
+const formatRunFailure = (label: string, run: Run, result: RunResult, hints: readonly string[]): string => {
+  const parts = [`${label} failed`, `run ${run.id}`, `status ${result.status}`];
+  const summary = result.result ?? run.result;
+  if (summary) parts.push(summary);
+  if (hints.length > 0) parts.push(hints.join("; "));
+  return parts.join(": ");
 };
 
 export const CursorAgentServiceLive = Layer.effect(
@@ -97,8 +116,10 @@ export const CursorAgentServiceLive = Layer.effect(
           try: async () => {
             const echoStdout = opts?.echoStdout ?? false;
             let text = "";
+            const hints: string[] = [];
             if (run.supports("stream")) {
               for await (const event of run.stream()) {
+                collectStreamHint(event, hints);
                 if (event.type === "assistant") {
                   for (const block of event.message.content) {
                     if (block.type === "text") {
@@ -111,12 +132,16 @@ export const CursorAgentServiceLive = Layer.effect(
             }
             const result = await run.wait();
             if (echoStdout) process.stdout.write("\n");
-            if (result.status === "error") {
-              throw new Error(`${label} failed: ${run.id}`);
+            if (result.status === "error" || result.status === "cancelled") {
+              throw new Error(formatRunFailure(label, run, result, hints));
             }
             return { text, status: result.status };
           },
-          catch: (e) => new AgentServiceError({ message: String(e) }),
+          catch: (e) =>
+            new AgentServiceError({
+              message: e instanceof Error ? e.message : String(e),
+              retryable: e instanceof CursorAgentError ? e.isRetryable : true,
+            }),
         }),
     };
   }),
