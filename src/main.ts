@@ -1,4 +1,4 @@
-#!/usr/bin/env bun --conditions=browser
+#!/usr/bin/env -S bun --conditions=browser
 import { NodeRuntime } from "@effect/platform-node";
 import { Effect } from "effect";
 import { openGoalCli } from "./cli/App.js";
