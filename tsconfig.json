@@ -8,7 +8,7 @@
     "rootDir": "src",
     "skipLibCheck": true,
     "declaration": true,
-    "jsx": "react-jsx",
+    "jsx": "preserve",
     "jsxImportSource": "@opentui/solid",
     "exactOptionalPropertyTypes": false
   },

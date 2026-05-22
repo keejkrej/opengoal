@@ -10,13 +10,13 @@
     ".": "./dist/OpenGoal.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
-    "dev": "tsx src/main.ts",
-    "start": "node dist/main.js",
+    "build": "tsc -p tsconfig.build.json && bun scripts/compile-solid.mjs",
+    "dev": "bun --conditions=browser src/main.ts",
+    "start": "bun --conditions=browser dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "engines": {
-    "node": ">=20"
+    "bun": ">=1.2.0"
   },
   "dependencies": {
     "@cursor/sdk": "^1.0.13",
@@ -26,15 +26,17 @@
     "@effect/platform-node": "^0.106.0",
     "@modelcontextprotocol/sdk": "^1.12.1",
     "@opentelemetry/sdk-trace-base": "^2.0.0",
-    "@opentui/core": "^0.2.15",
-    "@opentui/solid": "^0.2.15",
+    "@opentui/core": "0.2.10",
+    "@opentui/solid": "0.2.10",
     "@parcel/watcher": "^2.5.1",
     "effect": "^3.21.2",
     "solid-js": "^1.9.5"
   },
   "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@babel/preset-typescript": "^7.27.1",
     "@types/node": "^22.13.10",
-    "tsx": "^4.19.3",
+    "babel-preset-solid": "^1.9.12",
     "typescript": "^5.8.2"
   }
 }

@@ -50,7 +50,9 @@ function App(props: { cwd: string }) {
     <box flexDirection="column" width="100%" height="100%" padding={1}>
       <box flexDirection="row" flexShrink={0} marginBottom={1}>
         <text>
-          <b>OpenGoal</b> — {props.cwd}
+          <b>OpenGoal</b>
+          {" — "}
+          {props.cwd}
         </text>
       </box>
       <Show when={mode() === "list"}>

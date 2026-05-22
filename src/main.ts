@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { NodeRuntime } from "@effect/platform-node";
 import { Effect } from "effect";
 import { openGoalCli } from "./cli/App.js";
