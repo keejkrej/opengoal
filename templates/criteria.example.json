@@ -1,0 +1,5 @@
+{
+  "shell": ["npm run build"],
+  "files": [{ "path": "dist/main.js", "exists": true }],
+  "stories": { "requireAllPass": true }
+}
