@@ -102,7 +102,7 @@ const run = Command.make(
     Effect.gen(function* () {
       const id = yield* resolveGoalId(goalId);
       const orch = yield* Orchestrator;
-      const result = yield* orch.run(id, { interactive, replanGlobal });
+      const result = yield* orch.run(id, { interactive, replanGlobal, echoStdout: true });
       yield* Console.log(JSON.stringify(result));
       if (result.status !== "complete") {
         yield* Effect.sync(() => {
@@ -116,7 +116,7 @@ const resume = Command.make("resume", { goalId: goalIdOpt }, ({ goalId }) =>
   Effect.gen(function* () {
     const id = yield* resolveGoalId(goalId);
     const orch = yield* Orchestrator;
-    const result = yield* orch.run(id);
+    const result = yield* orch.run(id, { echoStdout: true });
     yield* Console.log(JSON.stringify(result));
   }),
 );

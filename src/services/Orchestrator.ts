@@ -28,7 +28,7 @@ export class Orchestrator extends Context.Tag("@opengoal/Orchestrator")<
     }) => Effect.Effect<string, StoreError>;
     readonly run: (
       goalId: string,
-      opts?: { interactive?: boolean; replanGlobal?: boolean },
+      opts?: { interactive?: boolean; replanGlobal?: boolean; echoStdout?: boolean },
     ) => Effect.Effect<
       GoalRunResult,
       GoalNotFoundError | LockError | StoreError | AgentServiceError | ConfigError,
@@ -224,7 +224,7 @@ export const OrchestratorLive = Layer.effect(
                       const existing = yield* store.readGlobalPlan(goalId);
                       if (!existing || opts?.replanGlobal) {
                         const run = yield* agentSvc.send(agent, globalPlanPrompt(config, goalDir), "plan");
-                        const { text } = yield* agentSvc.drainRun(run, "globalPlanning");
+                        const { text } = yield* agentSvc.drainRun(run, "globalPlanning", opts);
                         const parsed = extractJsonBlock(text);
                         if (parsed) {
                           const decoded = yield* decodeMilestonesFile(parsed).pipe(Effect.option);
@@ -247,7 +247,7 @@ export const OrchestratorLive = Layer.effect(
                         cycle: checkpoint.cycle,
                       });
                       const run = yield* agentSvc.send(agent, prompt, "plan");
-                      const { text } = yield* agentSvc.drainRun(run, "cyclePlanning");
+                      const { text } = yield* agentSvc.drainRun(run, "cyclePlanning", opts);
                       const parsed = extractJsonBlock(text);
                       if (parsed) {
                         const decoded = yield* decodeTasksFile(parsed).pipe(Effect.option);
@@ -275,7 +275,7 @@ export const OrchestratorLive = Layer.effect(
                         targetMilestone: checkpoint.targetMilestone,
                       });
                       const run = yield* agentSvc.send(agent, prompt, "agent");
-                      yield* agentSvc.drainRun(run, "executing");
+                      yield* agentSvc.drainRun(run, "executing", opts);
                       phase = "evaluating";
                     } else if (phase === "evaluating") {
                       const cpFresh = yield* store.readCheckpoint(goalId);

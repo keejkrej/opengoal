@@ -21,7 +21,11 @@ export class CursorAgentService extends Context.Tag("@opengoal/CursorAgentServic
       Scope.Scope | import("@effect/platform").CommandExecutor.CommandExecutor
     >;
     readonly send: (agent: SDKAgent, prompt: string, mode: RunMode) => Effect.Effect<Run, AgentServiceError>;
-    readonly drainRun: (run: Run, label: string) => Effect.Effect<{ text: string; status: string }, AgentServiceError>;
+    readonly drainRun: (
+      run: Run,
+      label: string,
+      opts?: { echoStdout?: boolean },
+    ) => Effect.Effect<{ text: string; status: string }, AgentServiceError>;
   }
 >() {}
 
@@ -88,9 +92,10 @@ export const CursorAgentServiceLive = Layer.effect(
             }),
         });
       },
-      drainRun: (run, label) =>
+      drainRun: (run, label, opts) =>
         Effect.tryPromise({
           try: async () => {
+            const echoStdout = opts?.echoStdout ?? false;
             let text = "";
             if (run.supports("stream")) {
               for await (const event of run.stream()) {
@@ -98,14 +103,14 @@ export const CursorAgentServiceLive = Layer.effect(
                   for (const block of event.message.content) {
                     if (block.type === "text") {
                       text += block.text;
-                      process.stdout.write(block.text);
+                      if (echoStdout) process.stdout.write(block.text);
                     }
                   }
                 }
               }
             }
             const result = await run.wait();
-            process.stdout.write("\n");
+            if (echoStdout) process.stdout.write("\n");
             if (result.status === "error") {
               throw new Error(`${label} failed: ${run.id}`);
             }
