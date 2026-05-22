@@ -4,7 +4,7 @@
   "description": "OpenGoal — Effect-native goal mode orchestrator for Cursor agents",
   "type": "module",
   "bin": {
-    "opengoal": "./dist/main.js"
+    "opengoal": "./src/main.ts"
   },
   "exports": {
     ".": "./dist/OpenGoal.js"
