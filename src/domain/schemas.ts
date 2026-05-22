@@ -85,10 +85,55 @@ export const Milestone = Schema.Struct({
   acceptanceSummary: Schema.String,
 });
 
+const MilestoneInput = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  status: Schema.String,
+  dependsOn: Schema.optional(Schema.Array(Schema.String)),
+  acceptanceSummary: Schema.optional(Schema.String),
+});
+
 export const MilestonesFile = Schema.Struct({
   milestones: Schema.Array(Milestone),
 });
 export type MilestonesFile = Schema.Schema.Type<typeof MilestonesFile>;
+
+const MilestonesFileInput = Schema.Struct({
+  milestones: Schema.Array(MilestoneInput),
+});
+
+const normalizeMilestoneStatus = (status: string): MilestoneStatus => {
+  switch (status.trim().toLowerCase().replace(/-/g, "_")) {
+    case "done":
+    case "complete":
+    case "completed":
+      return "done";
+    case "in_progress":
+    case "inprogress":
+    case "active":
+    case "started":
+      return "in_progress";
+    case "blocked":
+      return "blocked";
+    default:
+      return "pending";
+  }
+};
+
+const normalizeMilestonesFile = (input: Schema.Schema.Type<typeof MilestonesFileInput>): MilestonesFile => ({
+  milestones: input.milestones.map((milestone) => ({
+    id: milestone.id,
+    title: milestone.title,
+    status: normalizeMilestoneStatus(milestone.status),
+    dependsOn: milestone.dependsOn ?? [],
+    acceptanceSummary: milestone.acceptanceSummary ?? "",
+  })),
+});
+
+const MilestonesFileNormalized = Schema.transform(MilestonesFileInput, MilestonesFile, {
+  decode: normalizeMilestonesFile,
+  encode: (output) => output,
+});
 
 export const TaskStory = Schema.Struct({
   id: Schema.String,
@@ -183,6 +228,6 @@ export type GoalRunResult = Schema.Schema.Type<typeof GoalRunResult>;
 export const decodeGoalConfig = Schema.decodeUnknown(GoalConfig);
 export const decodeCheckpoint = Schema.decodeUnknown(Checkpoint);
 export const decodeGoalsRegistry = Schema.decodeUnknown(GoalsRegistry);
-export const decodeMilestonesFile = Schema.decodeUnknown(MilestonesFile);
+export const decodeMilestonesFile = Schema.decodeUnknown(MilestonesFileNormalized);
 export const decodeTasksFile = Schema.decodeUnknown(TasksFileNormalized);
 export const decodeCriteriaResult = Schema.decodeUnknown(CriteriaResult);

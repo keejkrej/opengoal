@@ -8,7 +8,7 @@ ${config.objective}
 
 Write two artifacts under ${goalDir}:
 1. \`${goalDir}/global-plan.md\` — narrative strategic plan
-2. \`${goalDir}/milestones.json\` — JSON with milestones array (id, title, status, dependsOn, acceptanceSummary)
+2. \`${goalDir}/milestones.json\` — JSON with milestones array; each milestone uses status one of: pending, in_progress, done, blocked (fields: id, title, status, dependsOn, acceptanceSummary)
 
 Rules: 3–8 milestones; first eligible marked in_progress; do not shrink scope.`;
 
