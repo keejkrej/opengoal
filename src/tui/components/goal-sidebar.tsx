@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, createEffect, on } from "solid-js";
 import type { RegistryEntry } from "../../domain/schemas.js";
 import { theme } from "../theme.js";
 
@@ -17,6 +17,16 @@ export function GoalSidebar(props: {
 }) {
   const [filter, setFilter] = createSignal("");
   const [newGoal, setNewGoal] = createSignal("");
+
+  createEffect(
+    on(
+      () => props.field,
+      (field, prev) => {
+        if (field === "new" && prev !== "new") setNewGoal("");
+        if (field === "filter" && prev !== "filter") setFilter("");
+      },
+    ),
+  );
 
   const sorted = createMemo(() => [...props.goals].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
 

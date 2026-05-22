@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
-import { render, useKeyboard, useRenderer } from "@opentui/solid";
-import { createCliRenderer } from "@opentui/core";
-import { createSignal, createEffect, onCleanup, Show } from "solid-js";
+import { render, useRenderer } from "@opentui/solid";
+import { createCliRenderer, type KeyEvent } from "@opentui/core";
+import { createSignal, createEffect, onCleanup, onMount, Show } from "solid-js";
 import { GoalsSync, type GoalViewModel } from "./goals-sync.js";
 import type { GoalsRegistry } from "../domain/schemas.js";
 import type { FocusedPane } from "./layout.js";
@@ -89,49 +89,69 @@ function App(props: { cwd: string }) {
     }
   }
 
-  useKeyboard((key) => {
-    if (key.eventType === "release") return;
+  onMount(() => {
+    const onKey = (key: KeyEvent) => {
+      if (key.eventType === "release") return;
 
-    const name = key.name;
+      const name = key.name;
 
-    if (name === "c" && key.ctrl) {
-      renderer.stop();
-      return;
-    }
-
-    if (name === "tab") {
-      setPane((current) => {
-        const next = current === "sidebar" ? "main" : "sidebar";
-        if (next === "sidebar") setSidebarField("list");
-        return next;
-      });
-      return;
-    }
-
-    if (pane() === "sidebar") {
-      if (name === "/") {
-        setSidebarField("filter");
+      if (name === "c" && key.ctrl) {
+        key.preventDefault();
+        key.stopPropagation();
+        renderer.stop();
         return;
       }
-      if (name === "n") {
-        setSidebarField("new");
-        return;
-      }
-      if (name === "escape") {
-        setSidebarField("list");
-        return;
-      }
-      return;
-    }
 
-    const id = selectedId();
-    if (name === "q") {
-      renderer.stop();
-      return;
-    }
-    if (!id) return;
-    if (name === "r") startRun(id);
-    if (name === "p") void handlePause(id);
+      if (name === "tab") {
+        key.preventDefault();
+        key.stopPropagation();
+        setPane((current) => {
+          const next = current === "sidebar" ? "main" : "sidebar";
+          if (next === "sidebar") setSidebarField("list");
+          return next;
+        });
+        return;
+      }
+
+      if (pane() === "sidebar") {
+        const field = sidebarField();
+        if (name === "/" && field !== "filter") {
+          key.preventDefault();
+          key.stopPropagation();
+          setSidebarField("filter");
+          return;
+        }
+        if (name === "n" && field !== "new") {
+          key.preventDefault();
+          key.stopPropagation();
+          setSidebarField("new");
+          return;
+        }
+        if (name === "escape" && field !== "list") {
+          key.preventDefault();
+          key.stopPropagation();
+          setSidebarField("list");
+          return;
+        }
+        return;
+      }
+
+      const id = selectedId();
+      if (name === "q") {
+        key.preventDefault();
+        key.stopPropagation();
+        renderer.stop();
+        return;
+      }
+      if (!id) return;
+      if (name === "r") startRun(id);
+      if (name === "p") void handlePause(id);
+    };
+
+    renderer._internalKeyInput.onInternal("keypress", onKey);
+    onCleanup(() => {
+      renderer._internalKeyInput.offInternal("keypress", onKey);
+    });
   });
 
   void sync.start().then(refresh);

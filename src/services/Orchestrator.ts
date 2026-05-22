@@ -124,6 +124,7 @@ export const OrchestratorLive = Layer.effect(
             updatedAt: nowIso(),
           };
           yield* store.writeCheckpoint(goalId, checkpoint);
+          yield* store.syncRegistryEntry(goalId, syncEntry(goalId, config, checkpoint, []));
           const registry = yield* store.readRegistry();
           yield* store.writeRegistry({ ...registry, activeGoalId: goalId });
           return goalId;
