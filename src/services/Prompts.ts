@@ -30,7 +30,9 @@ Objective: ${args.config.objective}
 <state_block>${args.stateBlock}</state_block>
 <progress>${args.progress}</progress>
 
-Write ${args.goalDir}/cycle-plan.md and ${args.goalDir}/tasks.json (targetMilestone + userStories).`;
+Write ${args.goalDir}/cycle-plan.md and ${args.goalDir}/tasks.json with:
+- targetMilestone: milestone id for this cycle
+- userStories: array of { id, title, description?, acceptanceCriteria: string[], priority: number, passes: false, notes? }`;
 
 export const executePrompt = (args: {
   config: GoalConfig;

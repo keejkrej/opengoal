@@ -100,11 +100,44 @@ export const TaskStory = Schema.Struct({
   notes: Schema.optional(Schema.String),
 });
 
+const TaskStoryInput = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  description: Schema.optional(Schema.String),
+  acceptanceCriteria: Schema.Array(Schema.String),
+  priority: Schema.optional(Schema.Number),
+  passes: Schema.optional(Schema.Boolean),
+  notes: Schema.optional(Schema.String),
+});
+
 export const TasksFile = Schema.Struct({
   targetMilestone: Schema.String,
   userStories: Schema.Array(TaskStory),
 });
 export type TasksFile = Schema.Schema.Type<typeof TasksFile>;
+
+const TasksFileInput = Schema.Struct({
+  targetMilestone: Schema.String,
+  userStories: Schema.Array(TaskStoryInput),
+});
+
+const normalizeTasksFile = (input: Schema.Schema.Type<typeof TasksFileInput>): TasksFile => ({
+  targetMilestone: input.targetMilestone,
+  userStories: input.userStories.map((story, index) => ({
+    id: story.id,
+    title: story.title,
+    description: story.description,
+    acceptanceCriteria: story.acceptanceCriteria,
+    priority: story.priority ?? index + 1,
+    passes: story.passes ?? false,
+    notes: story.notes,
+  })),
+});
+
+const TasksFileNormalized = Schema.transform(TasksFileInput, TasksFile, {
+  decode: normalizeTasksFile,
+  encode: (output) => output,
+});
 
 export const RegistryEntry = Schema.Struct({
   id: Schema.String,
@@ -151,5 +184,5 @@ export const decodeGoalConfig = Schema.decodeUnknown(GoalConfig);
 export const decodeCheckpoint = Schema.decodeUnknown(Checkpoint);
 export const decodeGoalsRegistry = Schema.decodeUnknown(GoalsRegistry);
 export const decodeMilestonesFile = Schema.decodeUnknown(MilestonesFile);
-export const decodeTasksFile = Schema.decodeUnknown(TasksFile);
+export const decodeTasksFile = Schema.decodeUnknown(TasksFileNormalized);
 export const decodeCriteriaResult = Schema.decodeUnknown(CriteriaResult);
